@@ -1,0 +1,12 @@
+2048 x 1536, 3 channel, float jpeg
+2048 x 1536, 3 channel, float jpeg (+mipmap)
+2048x1536 miplevels=4 ReducedResolutions=1
+level 2: 512x384 Orientation=1 thumbnail 320x240
+Comparing "level0.tif" and "ref/level0.tif"
+PASS
+Comparing "level1.tif" and "ref/level1.tif"
+PASS
+Comparing "level2.tif" and "ref/level2.tif"
+PASS
+Comparing "level3.tif" and "ref/level3.tif"
+PASS

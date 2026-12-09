@@ -193,6 +193,9 @@ JpgInput::open(const std::string& name, ImageSpec& newspec,
 {
     auto p = config.find_attribute("_jpeg:raw", TypeInt);
     m_raw  = p && *(int*)p->data();
+    // Read the reduced resolutions that libjpeg decodes as MIP levels
+    m_reduced_resolutions
+        = config.get_int_attribute("oiio:ReducedResolutions", 0) != 0;
     ioproxy_retrieve_from_config(config);
     m_config.reset(new ImageSpec(config));  // save config spec
     return open(name, newspec);
@@ -303,6 +306,31 @@ JpgInput::open(const std::string& name, ImageSpec& newspec)
     if (!check_compression_ratio(m_spec, filesize)) {
         close();
         return false;
+    }
+
+    // Each scale_denom from 1 to 8 halves the size, rounding up: that many
+    // MIP levels, down to 1x1. Start the decompressor at the scale of
+    // m_miplevel, which is not 0 when reopen() restarts it.
+    if (m_reduced_resolutions && !m_raw) {
+        m_nmiplevels = 0;
+        for (int level = 0; level < 4; ++level) {
+            m_cinfo.scale_num   = 1;
+            m_cinfo.scale_denom = 1 << level;
+            jpeg_calc_output_dimensions(&m_cinfo);
+            if (level > 0 && m_level_width[level - 1] == 1
+                && m_level_height[level - 1] == 1)
+                break;
+            m_level_width[level]  = int(m_cinfo.output_width);
+            m_level_height[level] = int(m_cinfo.output_height);
+            m_nmiplevels          = level + 1;
+        }
+        if (m_miplevel >= m_nmiplevels) {
+            errorfmt("JPEG has no MIP level {}", m_miplevel);
+            close();
+            return false;
+        }
+        m_cinfo.scale_num   = 1;
+        m_cinfo.scale_denom = 1 << m_miplevel;
     }
 
     if (m_raw)
@@ -472,7 +500,78 @@ JpgInput::open(const std::string& name, ImageSpec& newspec)
     if (m_spec.find_attribute("hdrgm:Version") || iso_gainmap_signal)
         m_is_uhdr = read_uhdr(m_io);
 
+    // An Ultra HDR image is decoded at full resolution only.
+    if (m_is_uhdr)
+        m_nmiplevels = 1;
+    if (m_nmiplevels > 1) {
+        m_spec.attribute("oiio:miplevels", m_nmiplevels);
+        m_spec.attribute("oiio:ReducedResolutions", 1);
+    }
+    // All the levels have the metadata of the file, including the Exif
+    // orientation and the thumbnail.
+    m_topspec = m_spec;
+    if (m_miplevel > 0) {
+        // reopen() started the decompressor at a reduced resolution
+        m_topspec.width = m_topspec.full_width = m_level_width[0];
+        m_topspec.height = m_topspec.full_height = m_level_height[0];
+        int miplevel                             = m_miplevel;
+        m_miplevel                               = 0;
+        seek_subimage(0, miplevel);
+    }
+    m_decomp_miplevel = m_miplevel;
+
     newspec = m_spec;
+    return true;
+}
+
+
+
+bool
+JpgInput::seek_subimage(int subimage, int miplevel)
+{
+    if (subimage != 0 || miplevel < 0 || miplevel >= m_nmiplevels)
+        return false;
+    if (miplevel == m_miplevel)
+        return true;
+    m_spec = m_topspec;
+    if (miplevel > 0) {
+        // "oiio:miplevels" and "oiio:ReducedResolutions" are only in the
+        // spec of MIP level 0
+        m_spec.erase_attribute("oiio:miplevels");
+        m_spec.erase_attribute("oiio:ReducedResolutions");
+        m_spec.width = m_spec.full_width = m_level_width[miplevel];
+        m_spec.height = m_spec.full_height = m_level_height[miplevel];
+    }
+    m_miplevel = miplevel;
+    return true;
+}
+
+
+
+bool
+JpgInput::reopen(int miplevel)
+{
+    // Don't forget to save and restore any configuration settings.
+    ImageSpec configsave;
+    if (m_config)
+        configsave = *m_config;
+    ImageSpec dummyspec;
+    int subimage                   = current_subimage();
+    Filesystem::IOProxy* caller_io = m_caller_io;
+    if (!close())
+        return false;
+    // Read the caller's proxy again, from its start: libjpeg reads a file
+    // proxy from its current position.
+    if (caller_io) {
+        caller_io->seek(0);
+        set_ioproxy(caller_io);
+    }
+    m_miplevel = miplevel;  // open() starts the decompressor at this level
+    if (!open(m_filename, dummyspec, configsave)
+        || !seek_subimage(subimage, miplevel))
+        return false;  // Somehow, the re-open failed
+    OIIO_DASSERT(m_next_scanline == 0 && current_subimage() == subimage
+                 && m_decomp_miplevel == miplevel);
     return true;
 }
 
@@ -699,6 +798,9 @@ JpgInput::read_native_scanlines(int subimage, int miplevel, int ybegin,
         return false;
     if (m_raw)
         return false;
+    // Restart the decompressor at the scale of the current MIP level
+    if (m_decomp_miplevel != m_miplevel && !reopen(m_miplevel))
+        return false;
     if (ybegin < 0 || yend > (int)m_cinfo.output_height || ybegin >= yend) {
         // out of range scanlines
         errorfmt(
@@ -715,25 +817,8 @@ JpgInput::read_native_scanlines(int subimage, int miplevel, int ybegin,
     if (m_next_scanline > ybegin) {
         // User is trying to read an earlier scanline than the one we're
         // up to.  Easy fix: close the file and re-open.
-        // Don't forget to save and restore any configuration settings.
-        ImageSpec configsave;
-        if (m_config)
-            configsave = *m_config;
-        ImageSpec dummyspec;
-        int subimage                   = current_subimage();
-        Filesystem::IOProxy* caller_io = m_caller_io;
-        if (!close())
+        if (!reopen(m_miplevel))
             return false;
-        // Read the caller's proxy again, from its start: libjpeg reads a
-        // file proxy from its current position.
-        if (caller_io) {
-            caller_io->seek(0);
-            set_ioproxy(caller_io);
-        }
-        if (!open(m_filename, dummyspec, configsave)
-            || !seek_subimage(subimage, 0))
-            return false;  // Somehow, the re-open failed
-        OIIO_DASSERT(m_next_scanline == 0 && current_subimage() == subimage);
     }
 
 #if defined(USE_UHDR)

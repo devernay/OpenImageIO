@@ -65,7 +65,7 @@ public:
     int supports(string_view feature) const override
     {
         return (feature == "exif" || feature == "iptc" || feature == "ioproxy"
-                || feature == "thumbnail");
+                || feature == "thumbnail" || feature == "mipmap");
     }
     bool valid_file(Filesystem::IOProxy* ioproxy) const override;
 
@@ -80,6 +80,8 @@ public:
                                span<std::byte> data) override;
     bool get_thumbnail(ImageBuf& thumb, int subimage) override;
     bool close() override;
+    int current_miplevel(void) const override { return m_miplevel; }
+    bool seek_subimage(int subimage, int miplevel) override;
 
     const std::string& filename() const { return m_filename; }
     void* coeffs() const { return m_coeffs; }
@@ -111,6 +113,19 @@ private:
     uhdr_codec_private_t* m_uhdr_dec;
 #endif
 
+    // With the "oiio:ReducedResolutions" open hint, each scale that libjpeg
+    // decodes natively, 1/1, 1/2, 1/4 and 1/8, is a MIP level; without it,
+    // there is one level, the full resolution. Seeking only changes m_spec;
+    // the decompressor is restarted at the scale of the level when it is
+    // first read.
+    bool m_reduced_resolutions;  // Expose the reduced resolutions
+    int m_miplevel;              // Current MIP level (log2 of scale_denom)
+    int m_nmiplevels;            // Number of MIP levels (up to 4, or 1)
+    int m_decomp_miplevel;       // MIP level the decompressor was started at
+    int m_level_width[4];        // Size of each MIP level, as libjpeg
+    int m_level_height[4];       //   computes it: ceil(size / scale_denom)
+    ImageSpec m_topspec;         // The spec of MIP level 0
+
     // This will point to an embedded JPEG thumbnail if exists.
     // This span is only valid until jpeg_destroy_decompress(&m_cinfo) is called.
     cspan<uint8_t> m_thumbnail_data;
@@ -130,7 +145,11 @@ private:
 #if defined(USE_UHDR)
         m_uhdr_dec = NULL;
 #endif
-        m_thumbnail_data = cspan<uint8_t>();
+        m_thumbnail_data      = cspan<uint8_t>();
+        m_reduced_resolutions = false;
+        m_miplevel            = 0;
+        m_nmiplevels          = 1;
+        m_decomp_miplevel     = 0;
     }
 
     // Rummage through the JPEG "APP1" marker pointed to by buf, decoding
@@ -154,6 +173,10 @@ private:
     bool read_uhdr(Filesystem::IOProxy* ioproxy);
 
     void close_file() { init(); }
+
+    // Close and reopen the file, with the same configuration, to start the
+    // decompressor over at the scale of MIP level `miplevel`.
+    bool reopen(int miplevel);
 
     bool scan_for_thumbnail(cspan<uint8_t> exif);
 

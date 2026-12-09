@@ -1104,11 +1104,28 @@ attributes are supported:
    * - Input Configuration Attribute
      - Type
      - Meaning
+   * - ``oiio:ReducedResolutions``
+     - int
+     - If nonzero, the reduced resolutions that libjpeg decodes are read as
+       MIP levels (see below), and when there is more than one, the spec of
+       MIP level 0 has ``oiio:miplevels`` (their number) and
+       ``oiio:ReducedResolutions`` set to 1 (the levels are decoded, not
+       stored). The default, 0, reads only the full resolution, and sets
+       neither attribute.
    * - ``oiio:ioproxy``
      - ptr
      - Pointer to a ``Filesystem::IOProxy`` that will handle the I/O, for
        example by reading from memory rather than the file system.
 ```
+
+With the ``oiio:ReducedResolutions`` configuration hint, the scales 1/2,
+1/4 and 1/8, which libjpeg decodes directly from the DCT coefficients, are
+read as MIP levels 1 to 3. MIP level *m* is the image at 1/2^m of the full
+resolution, with its size divided by 2^m and rounded up, as libjpeg does
+(the same pixels as ``djpeg -scale 1/2^m``); the levels stop at 1x1. All
+the levels have the metadata of the file, including its orientation.
+Seeking to a MIP level does not decode it: the decompressor is restarted at
+the scale of the level when its pixels are first read.
 
 **Configuration settings for JPEG output**
 
