@@ -2402,6 +2402,17 @@ options are supported:
    * - ``raw:half_size``
      - int
      - If nonzero, outputs the image in half size. (Default: 0)
+   * - ``oiio:ReducedResolutions``
+     - int
+     - If nonzero, and neither ``raw:half_size`` nor ``raw:Demosaic`` set
+       to ``none`` is used, the image is read as two MIP levels: level 0 is
+       the full size image, and level 1 the half size image, the same as
+       with ``raw:half_size``. The spec of MIP level 0 then has
+       ``oiio:miplevels`` set to 2 and ``oiio:ReducedResolutions`` set to 1
+       (the levels are processed, not stored). Seeking to a level opens the
+       file again, and its pixels are processed when they are first read.
+       The default, 0, reads one level, and sets neither attribute.
+       (Default: 0)
    * - ``raw:user_mul``
      - float[4] or float4
      - Sets user white balance coefficients. Only applies if ``raw:use_camera_wb``
