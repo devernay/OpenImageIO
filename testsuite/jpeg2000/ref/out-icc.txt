@@ -22,6 +22,10 @@ PASS
 oiiotool ERROR: read : "src/bomb-tiles.j2c": jpeg2000 header's tile layout needs at least 349440 bytes, but the file is only 171 bytes; probably a corrupt or malicious header
 Full command line was:
 > oiiotool --info -v src/bomb-tiles.j2c
+Comparing "small-1x1.tif" and "small-1x1.j2k"
+PASS
+Comparing "small-40x24.tif" and "small-40x24.j2k"
+PASS
 ICCProfile of tahoe-icc.jp2
     ICCProfile: 0, 0, 2, 48, 65, 68, 66, 69, 2, 16, 0, 0, 109, 110, 116, 114, ... [560 x uint8]
     ICCProfile:attributes: "Reflective, Glossy, Positive, Color"
