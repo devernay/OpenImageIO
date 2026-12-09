@@ -240,7 +240,7 @@ private:                               // OJPH code
     bool ojph_reader     = false;      // Are we using the ojph reader?
     std::vector<unsigned char> m_buf;  // Buffer the image pixels
     int buffer_bpp;                    // Bytes per pixel in the buffer
-    ojph::codestream codestream;       // The HTJ2K codestream
+    std::unique_ptr<ojph::codestream> codestream;  // The HTJ2K codestream
     std::unique_ptr<jph_infile> m_jphinfile;
 #endif
 };
@@ -278,6 +278,7 @@ Jpeg2000Input::init(void)
     m_keep_unassociated_alpha = false;
 #ifdef USE_OPENJPH
     m_jphinfile.reset();
+    ojph_image_read = false;
 #endif
     ioproxy_clear();
 }
@@ -416,7 +417,7 @@ ojph_layout_bounds(ojph::codestream& codestream, uint64_t& min_bytes,
 bool
 Jpeg2000Input::ojph_read_header()
 {
-    ojph::param_siz siz = codestream.access_siz();
+    ojph::param_siz siz = codestream->access_siz();
     int ch              = siz.get_num_components();
     const int w    = int(siz.get_image_extent().x - siz.get_image_offset().x);
     const int h    = int(siz.get_image_extent().y - siz.get_image_offset().y);
@@ -436,7 +437,7 @@ Jpeg2000Input::ojph_read_header()
             close();
             return false;
         }
-        if (!codestream.is_planar()
+        if (!codestream->is_planar()
             && (siz.get_downsampling(c).x != siz.get_downsampling(0).x
                 || siz.get_downsampling(c).y != siz.get_downsampling(0).y)) {
             errorfmt("HTJ2K color transform with unequal component "
@@ -526,7 +527,7 @@ Jpeg2000Input::ojph_read_header()
         return false;
     }
     uint64_t min_bytes, cb_bytes;
-    ojph_layout_bounds(codestream, min_bytes, cb_bytes);
+    ojph_layout_bounds(*codestream, min_bytes, cb_bytes);
     if (filesize && min_bytes > filesize) {
         errorfmt(
             "{} header's tile and precinct layout needs at least {} bytes, but the file is only {} bytes; probably a corrupt or malicious header",
@@ -555,7 +556,7 @@ Jpeg2000Input::ojph_read_image()
     int w               = m_spec.width;
     int h               = m_spec.height;
     int ch              = m_spec.nchannels;
-    ojph::param_siz siz = codestream.access_siz();
+    ojph::param_siz siz = codestream->access_siz();
 
     const size_t bufsize
         = clamped_mult64(clamped_mult64(uint64_t(w), uint64_t(h)),
@@ -564,7 +565,7 @@ Jpeg2000Input::ojph_read_image()
     try {
         m_buf.resize(bufsize);
         colmap.resize(size_t(w) * ch);
-        codestream.create();
+        codestream->create();
     } catch (const std::exception& e) {
         errorfmt("openjph exception {}", e.what());
         return false;
@@ -589,7 +590,7 @@ Jpeg2000Input::ojph_read_image()
         ojph::ui32 comp_num  = 0;
         ojph::line_buf* line = nullptr;
         try {
-            line = codestream.pull(comp_num);
+            line = codestream->pull(comp_num);
         } catch (const std::exception& e) {
             errorfmt("openjph exception {}", e.what());
         }
@@ -630,7 +631,7 @@ Jpeg2000Input::ojph_read_image()
 
     // We are going to read the whole image into the buffer, since with openjph
     // its hard to easily grab part of the image.
-    if (codestream.is_planar()) {
+    if (codestream->is_planar()) {
         for (int c = 0; c < ch; ++c) {
             for (int r = 0, chh = siz.get_recon_height(c); r < chh; ++r) {
                 const ojph::line_buf* line = pull(c);
@@ -711,8 +712,14 @@ Jpeg2000Input::open(const std::string& name, ImageSpec& p_spec)
     ojph_install_error_handler();
 
     try {
-        codestream.read_headers(m_jphinfile.get());
-        return ojph_read_header();
+        // A new codestream, not the one left by an earlier open() of this
+        // ImageInput: codestream::restart() needs OpenJPH 0.22.
+        codestream = std::make_unique<ojph::codestream>();
+        codestream->read_headers(m_jphinfile.get());
+        if (!ojph_read_header())
+            return false;
+        p_spec = m_spec;
+        return true;
     } catch (const std::runtime_error& e) {
         ojph_reader = false;
         m_jphinfile.reset();
