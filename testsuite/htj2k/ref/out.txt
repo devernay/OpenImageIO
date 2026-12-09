@@ -70,6 +70,48 @@ src/valid-5comp-mct.j2c :   11 x    7, 4 channel, uint8 jpeg2000
 oiiotool ERROR: read : "src/empty-component.j2c": HTJ2K component 0 is empty
 Full command line was:
 > oiiotool --info -v src/empty-component.j2c
+Reading mip.j2c
+mip.j2c              :  128 x   96, 3 channel, uint8 jpeg2000
+    MIP-map levels: 128x96 64x48 32x24 16x12 8x6 4x3
+    channel list: R, G, B
+    oiio:BitsPerSample: 8
+    oiio:ColorSpace: "srgb_rec709_scene"
+    oiio:miplevels: 6
+    oiio:ReducedResolutions: 1
+Reading mip.j2c
+mip.j2c              :  128 x   96, 3 channel, uint8 jpeg2000
+    channel list: R, G, B
+    oiio:BitsPerSample: 8
+    oiio:ColorSpace: "srgb_rec709_scene"
+  16 x   12, 3 channel, float 
+    Stats Min: 0.000000 0.000000 0.000000 (float)
+    Stats Max: 0.552941 0.858824 1.000000 (float)
+    Stats Avg: 0.105249 0.216340 0.435090 (float)
+    Stats StdDev: 0.112820 0.221179 0.374400 (float)
+    Stats NanCount: 0 0 0 
+    Stats InfCount: 0 0 0 
+    Stats FiniteCount: 192 192 192 
+    Constant: No
+    Monochrome: No
+Reading src/mip-offset-tiled.j2c
+src/mip-offset-tiled.j2c :   61 x   47, 1 channel, uint8 jpeg2000
+    MIP-map levels: 61x47 30x23 15x12 8x6
+    channel list: Y
+    oiio:BitsPerSample: 8
+    oiio:ColorSpace: "srgb_rec709_scene"
+    oiio:miplevels: 4
+    oiio:ReducedResolutions: 1
+15x12
+  15 x   12, 1 channel, float 
+    Stats Min: 0.176471 (float)
+    Stats Max: 0.980392 (float)
+    Stats Avg: 0.632026 (float)
+    Stats StdDev: 0.199229 (float)
+    Stats NanCount: 0 
+    Stats InfCount: 0 
+    Stats FiniteCount: 180 
+    Constant: No
+    Monochrome: Yes
 Reading src/valid-tiles-under-subsampling.j2c
 src/valid-tiles-under-subsampling.j2c :    9 x    9, 3 channel, uint8 jpeg2000
     SHA-1: 9E6E048A77D16E724859F9DA8F7A4DAA9DF58EF9

@@ -1261,6 +1261,14 @@ attributes are supported:
      - If nonzero, will leave alpha unassociated (versus the default of
        premultiplying color channels by alpha if the alpha channel is
        unassociated).
+   * - ``oiio:ReducedResolutions``
+     - int
+     - If nonzero, the reduced resolutions of the codestream are read as MIP
+       levels (see below), and when there is more than one, the spec of MIP
+       level 0 has ``oiio:miplevels`` (their number) and
+       ``oiio:ReducedResolutions`` set to 1 (the levels are decoded, not
+       stored). The default, 0, reads only the full resolution, and sets
+       neither attribute.
    * - ``oiio:ioproxy``
      - ptr
      - Pointer to a ``Filesystem::IOProxy`` that will handle the I/O, for
@@ -1269,6 +1277,15 @@ attributes are supported:
 
 If OpenJPH is installed, the reader will attempt to read the file first with
 the OpenJPH library, and if that fails, it will fall back to the OpenJPEG library.
+
+With the ``oiio:ReducedResolutions`` configuration hint, each resolution
+of a JPEG-2000 codestream is read as a MIP level: a file with N wavelet
+decomposition levels has N+1 MIP levels (OpenJPEG writes 6 resolutions by
+default). MIP level *m* is the image at 1/2^m of the full
+resolution, with its size and offsets divided by 2^m and rounded up, as the
+codecs do, and it is decoded directly at that resolution, from the part of
+the codestream it needs. Seeking to a MIP level does not decode it: the
+pixels are decoded when they are first read.
 
 **Configuration settings for JPEG-2000 output**
 

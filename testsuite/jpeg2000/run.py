@@ -24,6 +24,21 @@ command += diff_command("../common/tahoe-tiny.tif", "tiled.jp2")
 command += oiiotool("src/sycc-1chan.jp2 --printstats")
 command += oiiotool("--info -v src/bomb-tiles.j2c")
 
+# With the oiio:ReducedResolutions hint, each resolution of the codestream
+# is a MIP level, decoded at that resolution: the 6 that OpenJPEG writes by
+# default, and 4 in a file with an image offset and tiles that start before
+# it (made with opj_compress -n 4 -d 13,7 -t 32,24 -T 5,3). Without the
+# hint, only the full resolution.
+mip = "--iconfig oiio:ReducedResolutions 1 "
+command += oiiotool("../common/tahoe-tiny.tif -o mip.jp2")
+command += oiiotool(mip + "--info -v mip.jp2")
+command += oiiotool("--info -v mip.jp2")
+command += oiiotool(mip + "mip.jp2 --selectmip 3 --printstats")
+command += oiiotool(mip + "--info -v src/mip-offset-tiled.j2k")
+command += oiiotool(mip + "src/mip-offset-tiled.j2k --selectmip 2"
+                    " --echo \"{TOP.width}x{TOP.height}+{TOP.x}+{TOP.y}\""
+                    " --printstats")
+
 # Try to parse library_list to find the OpenJPEG version. If found, return it as
 # a single number, e.g. 2.5.3 -> 20503. Return -1 if not found.
 def get_openjp_ver():

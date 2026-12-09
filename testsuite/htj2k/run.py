@@ -94,6 +94,20 @@ command += oiiotool("--iconfig oiio:UnassociatedAlpha 1 --info -v --hash"
                     " src/valid-5comp-mct.j2c", failureok = True)
 # An empty component ahead of a nonempty one used to hang.
 command += oiiotool("--info -v src/empty-component.j2c", failureok = True)
+# With the oiio:ReducedResolutions hint, each decomposition level is a MIP
+# level, decoded at that resolution: the 5 that OIIO writes by default, and 3
+# in a file with an image offset and tiles that start before it (made with
+# ojph_compress -num_decomps 3 -reversible true -image_offset {13,7}
+# -tile_size {32,24} -tile_offset {5,3}). Without the hint, only the full
+# resolution.
+mip = "--iconfig oiio:ReducedResolutions 1 "
+command += oiiotool("../common/tahoe-tiny.tif -o mip.j2c")
+command += oiiotool(mip + "--info -v mip.j2c")
+command += oiiotool("--info -v mip.j2c")
+command += oiiotool(mip + "mip.j2c --selectmip 3 --printstats")
+command += oiiotool(mip + "--info -v src/mip-offset-tiled.j2c")
+command += oiiotool(mip + "src/mip-offset-tiled.j2c --selectmip 2"
+                    " --echo \"{TOP.width}x{TOP.height}\" --printstats")
 # Tiles smaller than the subsampling that each still hold a sample, and tile
 # rows holding no sample of a component, decode with every OpenJPH.
 command += oiiotool("--info -v --hash src/valid-tiles-under-subsampling.j2c",
