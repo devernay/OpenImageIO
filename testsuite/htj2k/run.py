@@ -134,3 +134,9 @@ redirect_pop()
 command += oiiotool("--info -v src/valid-16x16.j2c src/stale-error-handler.j2c"
                     " 2>&1 | grep -e Reading -e jpeg2000 -e \"Full command\"",
                     failureok = True)
+
+# Lossy decoding overshoots the range of black and white edges: the samples
+# must be clamped, as ojph_expand does, not wrap around (256 became 0).
+# lossy-overshoot.j2c: ojph_compress -qstep 0.1 -num_decomps 2 of a 32x32
+# black and white checker; lossy-overshoot.ppm: ojph_expand of it.
+command += diff_command("src/lossy-overshoot.ppm", "src/lossy-overshoot.j2c")

@@ -572,6 +572,10 @@ Jpeg2000Input::ojph_read_image()
     }
 
     int file_bit_depth = siz.get_bit_depth(0);  // Assuming RGBA are the same.
+    // Lossy decoding can overshoot the range of the samples: clamp them, as
+    // ojph_expand does, rather than let them wrap around.
+    const ojph::si32 maxval = ojph::si32(
+        std::min<int64_t>((int64_t(1) << file_bit_depth) - 1, INT32_MAX));
 
     // Each component is pulled at its own (possibly subsampled) size, and
     // each sample is replicated over the full-resolution pixels it covers.
@@ -619,12 +623,12 @@ Jpeg2000Input::ojph_read_image()
             if (m_spec.format == TypeDesc::UINT8) {
                 unsigned char* dout = &m_buf[pix];
                 for (int j = 0; j < w; ++j, dout += ch)
-                    *dout = sp[cmap[j]];
+                    *dout = std::clamp(sp[cmap[j]], 0, maxval);
             } else if (m_spec.format == TypeDesc::UINT16) {
                 unsigned short* dout = (unsigned short*)&m_buf[0] + pix;
                 for (int j = 0; j < w; ++j, dout += ch)
-                    *dout = bit_range_convert(sp[cmap[j]], file_bit_depth,
-                                              buffer_bpp * 8);
+                    *dout = bit_range_convert(std::clamp(sp[cmap[j]], 0, maxval),
+                                              file_bit_depth, buffer_bpp * 8);
             }
         }
     };
