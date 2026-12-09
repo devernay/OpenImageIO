@@ -205,6 +205,9 @@ JpgInput::open(const std::string& name, ImageSpec& newspec)
 {
     m_filename = name;
 
+    // Remember the proxy that the caller gave, if any, to read it again
+    // when reopening the file: close() forgets it.
+    m_caller_io = ioproxy();
     if (!ioproxy_use_or_open(name))
         return false;
     // If an IOProxy was passed, it had better be a File or a
@@ -717,8 +720,17 @@ JpgInput::read_native_scanlines(int subimage, int miplevel, int ybegin,
         if (m_config)
             configsave = *m_config;
         ImageSpec dummyspec;
-        int subimage = current_subimage();
-        if (!close() || !open(m_filename, dummyspec, configsave)
+        int subimage                   = current_subimage();
+        Filesystem::IOProxy* caller_io = m_caller_io;
+        if (!close())
+            return false;
+        // Read the caller's proxy again, from its start: libjpeg reads a
+        // file proxy from its current position.
+        if (caller_io) {
+            caller_io->seek(0);
+            set_ioproxy(caller_io);
+        }
+        if (!open(m_filename, dummyspec, configsave)
             || !seek_subimage(subimage, 0))
             return false;  // Somehow, the re-open failed
         OIIO_DASSERT(m_next_scanline == 0 && current_subimage() == subimage);
