@@ -1135,6 +1135,57 @@ test_read_other_miplevel()
 
 
 
+// Reading an earlier scanline of a JPEG makes the reader close and reopen
+// the file. With a proxy from the caller, it must read that proxy again,
+// from its start: an IOFile given in the configuration, and an IOMemReader
+// given to open() under a name that is not a file.
+static void
+test_jpeg_reread_proxy()
+{
+    if (!is_imageio_format_name("jpeg")
+        || (onlyformat.size() && onlyformat != "jpeg"))
+        return;
+    std::cout << "Testing JPEG re-reads through an IOProxy\n";
+    const std::string filename = "imageinout_test-reread-proxy.jpg";
+    ImageBuf src(ImageSpec(64, 48, 3, TypeUInt8));
+    ImageBufAlgo::checker(src, 8, 8, 1, { 0.1f, 0.2f, 0.3f },
+                          { 0.9f, 0.8f, 0.7f });
+    OIIO_CHECK_ASSERT(src.write(filename));
+    auto read_twice = [](ImageInput* in) {
+        OIIO_CHECK_ASSERT(in);
+        if (!in)
+            return;
+        const ImageSpec spec = in->spec();
+        std::vector<unsigned char> first(spec.image_bytes());
+        std::vector<unsigned char> again(spec.image_bytes());
+        OIIO_CHECK_ASSERT(in->read_image(0, 0, 0, 3, TypeUInt8, first.data()));
+        bool ok = in->read_image(0, 0, 0, 3, TypeUInt8, again.data());
+        if (!ok)
+            print("    {}\n", in->geterror());
+        OIIO_CHECK_ASSERT(ok && first == again);
+    };
+    {
+        Filesystem::IOFile proxy(filename, Filesystem::IOProxy::Read);
+        Filesystem::IOProxy* p = &proxy;
+        ImageSpec config;
+        config.attribute("oiio:ioproxy", TypeDesc::PTR, &p);
+        auto in = ImageInput::open(filename, &config);
+        read_twice(in.get());
+    }
+    {
+        std::vector<unsigned char> buf(Filesystem::file_size(filename));
+        OIIO_CHECK_EQUAL(Filesystem::read_bytes(filename, buf.data(),
+                                                buf.size()),
+                         buf.size());
+        Filesystem::IOMemReader proxy(buf);
+        auto in = ImageInput::open("not-a-file.jpg", nullptr, &proxy);
+        read_twice(in.get());
+    }
+    Filesystem::remove(filename);
+}
+
+
+
 int
 main(int argc, char* argv[])
 {
@@ -1171,6 +1222,7 @@ main(int argc, char* argv[])
     test_span_nonzero_origin();
     test_tiff_unassoc_reads();
     test_read_other_miplevel();
+    test_jpeg_reread_proxy();
     test_read_near_int_limit();
     benchmark_tile_sizes("exr", TypeHalf, 4);
     benchmark_tile_sizes("tif", TypeUInt16, 16);

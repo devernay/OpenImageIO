@@ -105,6 +105,7 @@ private:
     jvirt_barray_ptr* m_coeffs;
     std::vector<unsigned char> m_cmyk_buf;  // For CMYK translation
     std::unique_ptr<ImageSpec> m_config;    // Saved copy of configuration spec
+    Filesystem::IOProxy* m_caller_io;       // The caller's proxy, if any
     bool m_is_uhdr;                         // Is interpreted as Ultra HDR image
 #if defined(USE_UHDR)
     uhdr_codec_private_t* m_uhdr_dec;
@@ -122,6 +123,7 @@ private:
         m_decomp_create = false;
         m_coeffs        = NULL;
         m_jerr.jpginput = this;
+        m_caller_io     = nullptr;
         ioproxy_clear();
         m_config.reset();
         m_is_uhdr = false;
