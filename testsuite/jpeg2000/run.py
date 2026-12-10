@@ -24,6 +24,10 @@ command += diff_command("../common/tahoe-tiny.tif", "tiled.jp2")
 command += oiiotool("src/sycc-1chan.jp2 --printstats")
 command += oiiotool("--info -v src/bomb-tiles.j2c")
 
+# The image area of a codestream with an image offset, made with
+# `opj_compress -d 5,3` from a 16x12 image, is the data and display window.
+command += oiiotool("--info -v --hash src/offset.j2k")
+
 # Try to parse library_list to find the OpenJPEG version. If found, return it as
 # a single number, e.g. 2.5.3 -> 20503. Return -1 if not found.
 def get_openjp_ver():

@@ -427,6 +427,16 @@ Jpeg2000Input::ojph_read_header()
         close();
         return false;
     }
+    // The image area, from the image offset to the extent, must fit the
+    // int coordinates of the data window.
+    if (siz.get_image_extent().x > uint32_t(std::numeric_limits<int>::max())
+        || siz.get_image_extent().y
+               > uint32_t(std::numeric_limits<int>::max())) {
+        errorfmt("HTJ2K image extent {}x{} is too large",
+                 siz.get_image_extent().x, siz.get_image_extent().y);
+        close();
+        return false;
+    }
     // A component may be empty even when the image is not, and OpenJPH would
     // spin pulling past it. With a color transform, OpenJPH decodes in
     // interleaved order, which needs every component to be the same size.
@@ -513,6 +523,9 @@ Jpeg2000Input::ojph_read_header()
     }
 
     m_spec = ImageSpec(w, h, ch, dtype);
+    // The image area starts at the image offset of the reference grid.
+    m_spec.x = m_spec.full_x = int(siz.get_image_offset().x);
+    m_spec.y = m_spec.full_y = int(siz.get_image_offset().y);
 
     // The dimensions come straight from the SIZ marker, and ojph_read_image()
     // allocates the whole image up front, so the size has to be vetted here --
@@ -779,8 +792,6 @@ Jpeg2000Input::open(const std::string& name, ImageSpec& p_spec)
             prov_prec = std::max(prov_prec, m_image->comps[c].prec);
         ImageSpec provspec(w, h, int(m_image->numcomps),
                            prov_prec <= 8 ? TypeDesc::UINT8 : TypeDesc::UINT16);
-        provspec.full_width  = m_image->x1;
-        provspec.full_height = m_image->y1;
         if (!check_open(provspec,
                         { 0, std::numeric_limits<int>::max(), 0,
                           std::numeric_limits<int>::max(), 0, 1, 0, 16384 })) {
@@ -879,10 +890,11 @@ Jpeg2000Input::open(const std::string& name, ImageSpec& p_spec)
                          format);
     m_spec.x = datawindow.xbegin;
     m_spec.y = datawindow.ybegin;
+    // The display window is the image area (x0,y0)-(x1,y1) of the canvas.
     m_spec.full_x      = m_image->x0;
     m_spec.full_y      = m_image->y0;
-    m_spec.full_width  = m_image->x1;
-    m_spec.full_height = m_image->y1;
+    m_spec.full_width  = canvas_w;
+    m_spec.full_height = canvas_h;
 
     // Validation of resolution, now authoritative with the final channel count
     if (!check_open(m_spec,
@@ -947,7 +959,7 @@ Jpeg2000Input::read_native_scanline(int subimage, int miplevel, int y, int z,
         // must not be copied out of regardless.
         const int64_t scanline_size = int64_t(buffer_bpp) * m_spec.width
                                       * m_spec.nchannels;
-        const int64_t offset        = scanline_size * y;
+        const int64_t offset        = scanline_size * (y - m_spec.y);
         if (y < 0 || offset < 0
             || offset + scanline_size > int64_t(m_buf.size())) {
             errorfmt("Scanline {} is outside the decoded HTJ2K image", y);
