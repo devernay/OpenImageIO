@@ -38,6 +38,13 @@ command += oiiotool ("../common/textures/grid.tx --unmip -o unmip.tif")
 command += info_command ("../common/textures/grid.tx", verbose=False)
 command += info_command ("unmip.tif", verbose=False)
 
+# Cropping to the display window keeps every MIP level: --croptofull, and
+# the implicit crop on output to TIFF, which has no display window
+command += oiiotool ("src/mip-datawindow.exr --croptofull -o croptofull.exr")
+command += info_command ("croptofull.exr", verbose=False)
+command += oiiotool ("src/mip-datawindow.exr -o mip-datawindow.tif")
+command += info_command ("mip-datawindow.tif", verbose=False)
+
 # Error cases
 command += oiiotool ("-echo \"Select nonexistent subimage\""
                      + " subimages-4.exr --subimage 13 -o subimage13.exr")
