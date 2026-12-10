@@ -1135,6 +1135,50 @@ test_read_other_miplevel()
 
 
 
+// An HTJ2K ImageInput that is closed and opened again on another file must
+// read that file as a new ImageInput does: open() used to decode with the
+// OpenJPH codestream state, and close() keep the pixels, of the first file.
+void
+test_htj2k_reopen()
+{
+    if (!is_imageio_format_name("jpeg2000")
+        || (onlyformat.size() && onlyformat != "jpeg2000"))
+        return;
+    print("Testing that a re-opened HTJ2K ImageInput reads the new file\n");
+    ImageBuf a(ImageSpec(32, 24, 3, TypeUInt16));
+    ImageBuf b(ImageSpec(64, 48, 3, TypeUInt8));
+    ImageBufAlgo::noise(a, "uniform", 0.0f, 1.0f, true, 1);
+    ImageBufAlgo::noise(b, "uniform", 0.0f, 1.0f, true, 2);
+    OIIO_CHECK_ASSERT(a.write("reopen-a.j2c") && b.write("reopen-b.j2c"));
+    auto read = [](ImageInput& in, const std::string& name,
+                   std::vector<unsigned char>& pixels) {
+        ImageSpec spec;
+        if (!in.open(name, spec))
+            return false;
+        pixels.resize(spec.image_bytes());
+        bool ok = in.read_image(0, 0, 0, spec.nchannels, spec.format,
+                                pixels.data());
+        in.close();
+        return ok;
+    };
+    std::vector<unsigned char> pa, pb, ref;
+    auto in    = ImageInput::create("reopen-a.j2c");
+    auto fresh = ImageInput::create("reopen-b.j2c");
+    OIIO_CHECK_ASSERT(in && fresh);
+    if (!in || !fresh)
+        return;
+    OIIO_CHECK_ASSERT(read(*in, "reopen-a.j2c", pa));
+    OIIO_CHECK_ASSERT(read(*fresh, "reopen-b.j2c", ref));
+    bool ok = read(*in, "reopen-b.j2c", pb);
+    if (!ok)
+        print("    {}\n", in->geterror());
+    OIIO_CHECK_ASSERT(ok && pb == ref);
+    Filesystem::remove("reopen-a.j2c");
+    Filesystem::remove("reopen-b.j2c");
+}
+
+
+
 // Reading an earlier scanline of a JPEG makes the reader close and reopen
 // the file. With a proxy from the caller, it must read that proxy again,
 // from its start: an IOFile given in the configuration, and an IOMemReader
@@ -1224,6 +1268,7 @@ main(int argc, char* argv[])
     test_read_other_miplevel();
     test_jpeg_reread_proxy();
     test_read_near_int_limit();
+    test_htj2k_reopen();
     benchmark_tile_sizes("exr", TypeHalf, 4);
     benchmark_tile_sizes("tif", TypeUInt16, 16);
 

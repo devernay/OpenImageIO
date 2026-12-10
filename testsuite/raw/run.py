@@ -82,4 +82,24 @@ for rotation in [0, 90, 180, 270]:
         "--croptofull " +
         "--echo \"Crop stats:\" --printstats")
 
+# With the oiio:ReducedResolutions hint, MIP level 1 is the half-size image,
+# the same as with raw:half_size, and level 0 the full-size image. Read the
+# levels back and forth, and compare a crop of each, exactly.
+mipsrc = OIIO_TESTSUITE_IMAGEDIR + "/RAW_SONY_A300.ARW"
+cut = " --cut 128x128+600+400 -d uint16 -o "
+command += oiiotool ("-i " + mipsrc + cut + "full.tif")
+command += oiiotool ("--iconfig raw:half_size 1 -i " + mipsrc + cut + "half.tif")
+command += oiiotool ("--iconfig oiio:ReducedResolutions 1 "
+                     + "-i " + mipsrc + " --selectmip 1" + cut + "mip1.tif "
+                     + "-i " + mipsrc + " --selectmip 0" + cut + "mip0.tif "
+                     + "-i " + mipsrc + " --selectmip 1" + cut + "mip1b.tif")
+command += oiiotool ("--iconfig oiio:ReducedResolutions 1 -i " + mipsrc
+                     + " --echo \"levels: {TOP.'oiio:miplevels'}\"")
+command += oiiotool ("--diff mip0.tif full.tif")
+command += oiiotool ("--diff mip1.tif half.tif")
+command += oiiotool ("--diff mip1b.tif half.tif")
+# With raw:half_size, there is one level.
+command += oiiotool ("--iconfig oiio:ReducedResolutions 1 --iconfig raw:half_size 1 "
+                     + "-i " + mipsrc + " --printinfo:verbose=0")
+
 outputs += [ "out.txt" ]

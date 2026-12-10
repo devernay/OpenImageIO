@@ -180,6 +180,15 @@ OpenImageIO understands.
     The number of MIP levels of the subimage, only present for images
     stored in a MIP-mapped layout with more than one MIP level, and absent
     for non-MIP-mapped images.
+
+.. option:: "oiio:ReducedResolutions" : int
+
+    As an input configuration hint, if nonzero, asks a reader that can
+    decode an image at reduced resolutions (JPEG-2000) to expose them as
+    MIP levels. On the spec of MIP level 0 of such an image, 1 means that
+    its MIP levels (counted by ``"oiio:miplevels"``) are decoded when they
+    are read, rather than stored in the file, so a copy of the image needs
+    only MIP level 0. Absent otherwise.
 ```
 
 ```{eval-rst}

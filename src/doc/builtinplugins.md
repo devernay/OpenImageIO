@@ -1104,11 +1104,28 @@ attributes are supported:
    * - Input Configuration Attribute
      - Type
      - Meaning
+   * - ``oiio:ReducedResolutions``
+     - int
+     - If nonzero, the reduced resolutions that libjpeg decodes are read as
+       MIP levels (see below), and when there is more than one, the spec of
+       MIP level 0 has ``oiio:miplevels`` (their number) and
+       ``oiio:ReducedResolutions`` set to 1 (the levels are decoded, not
+       stored). The default, 0, reads only the full resolution, and sets
+       neither attribute.
    * - ``oiio:ioproxy``
      - ptr
      - Pointer to a ``Filesystem::IOProxy`` that will handle the I/O, for
        example by reading from memory rather than the file system.
 ```
+
+With the ``oiio:ReducedResolutions`` configuration hint, the scales 1/2,
+1/4 and 1/8, which libjpeg decodes directly from the DCT coefficients, are
+read as MIP levels 1 to 3. MIP level *m* is the image at 1/2^m of the full
+resolution, with its size divided by 2^m and rounded up, as libjpeg does
+(the same pixels as ``djpeg -scale 1/2^m``); the levels stop at 1x1. All
+the levels have the metadata of the file, including its orientation.
+Seeking to a MIP level does not decode it: the decompressor is restarted at
+the scale of the level when its pixels are first read.
 
 **Configuration settings for JPEG output**
 
@@ -1261,6 +1278,14 @@ attributes are supported:
      - If nonzero, will leave alpha unassociated (versus the default of
        premultiplying color channels by alpha if the alpha channel is
        unassociated).
+   * - ``oiio:ReducedResolutions``
+     - int
+     - If nonzero, the reduced resolutions of the codestream are read as MIP
+       levels (see below), and when there is more than one, the spec of MIP
+       level 0 has ``oiio:miplevels`` (their number) and
+       ``oiio:ReducedResolutions`` set to 1 (the levels are decoded, not
+       stored). The default, 0, reads only the full resolution, and sets
+       neither attribute.
    * - ``oiio:ioproxy``
      - ptr
      - Pointer to a ``Filesystem::IOProxy`` that will handle the I/O, for
@@ -1269,6 +1294,15 @@ attributes are supported:
 
 If OpenJPH is installed, the reader will attempt to read the file first with
 the OpenJPH library, and if that fails, it will fall back to the OpenJPEG library.
+
+With the ``oiio:ReducedResolutions`` configuration hint, each resolution
+of a JPEG-2000 codestream is read as a MIP level: a file with N wavelet
+decomposition levels has N+1 MIP levels (OpenJPEG writes 6 resolutions by
+default). MIP level *m* is the image at 1/2^m of the full
+resolution, with its size and offsets divided by 2^m and rounded up, as the
+codecs do, and it is decoded directly at that resolution, from the part of
+the codestream it needs. Seeking to a MIP level does not decode it: the
+pixels are decoded when they are first read.
 
 **Configuration settings for JPEG-2000 output**
 
@@ -2368,6 +2402,17 @@ options are supported:
    * - ``raw:half_size``
      - int
      - If nonzero, outputs the image in half size. (Default: 0)
+   * - ``oiio:ReducedResolutions``
+     - int
+     - If nonzero, and neither ``raw:half_size`` nor ``raw:Demosaic`` set
+       to ``none`` is used, the image is read as two MIP levels: level 0 is
+       the full size image, and level 1 the half size image, the same as
+       with ``raw:half_size``. The spec of MIP level 0 then has
+       ``oiio:miplevels`` set to 2 and ``oiio:ReducedResolutions`` set to 1
+       (the levels are processed, not stored). Seeking to a level opens the
+       file again, and its pixels are processed when they are first read.
+       The default, 0, reads one level, and sets neither attribute.
+       (Default: 0)
    * - ``raw:user_mul``
      - float[4] or float4
      - Sets user white balance coefficients. Only applies if ``raw:use_camera_wb``

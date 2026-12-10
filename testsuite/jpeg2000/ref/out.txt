@@ -22,3 +22,48 @@ PASS
 oiiotool ERROR: read : "src/bomb-tiles.j2c": jpeg2000 header's tile layout needs at least 349440 bytes, but the file is only 171 bytes; probably a corrupt or malicious header
 Full command line was:
 > oiiotool --info -v src/bomb-tiles.j2c
+Reading mip.jp2
+mip.jp2              :  128 x   96, 3 channel, uint8 jpeg2000
+    MIP-map levels: 128x96 64x48 32x24 16x12 8x6 4x3
+    channel list: R, G, B
+    oiio:BitsPerSample: 8
+    oiio:ColorSpace: "srgb_rec709_scene"
+    oiio:miplevels: 6
+    oiio:ReducedResolutions: 1
+Reading mip.jp2
+mip.jp2              :  128 x   96, 3 channel, uint8 jpeg2000
+    channel list: R, G, B
+    oiio:BitsPerSample: 8
+    oiio:ColorSpace: "srgb_rec709_scene"
+  16 x   12, 3 channel, float 
+    Stats Min: 0.000000 0.000000 0.000000 (float)
+    Stats Max: 0.549020 0.862745 1.000000 (float)
+    Stats Avg: 0.102349 0.219159 0.432884 (float)
+    Stats StdDev: 0.112605 0.221605 0.374911 (float)
+    Stats NanCount: 0 0 0 
+    Stats InfCount: 0 0 0 
+    Stats FiniteCount: 192 192 192 
+    Constant: No
+    Monochrome: No
+Reading src/mip-offset-tiled.j2k
+src/mip-offset-tiled.j2k :   61 x   47, 1 channel, uint8 jpeg2000
+    MIP-map levels: 61x47 30x23 15x12 8x6
+    channel list: Y
+    pixel data origin: x=13, y=7
+    full/display size: 74 x 54
+    full/display origin: 13, 7
+    oiio:BitsPerSample: 8
+    oiio:ColorSpace: "srgb_rec709_scene"
+    oiio:miplevels: 4
+    oiio:ReducedResolutions: 1
+15x12+4+2
+  15 x   12, 1 channel, float 
+    Stats Min: 0.176471 (float)
+    Stats Max: 0.980392 (float)
+    Stats Avg: 0.632026 (float)
+    Stats StdDev: 0.199229 (float)
+    Stats NanCount: 0 
+    Stats InfCount: 0 
+    Stats FiniteCount: 180 
+    Constant: No
+    Monochrome: Yes

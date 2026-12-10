@@ -725,6 +725,14 @@ Crop stats:
     Constant: Yes
     Constant Color: 1.000000 (float)
     Monochrome: Yes
+levels: 2
+Computing diff of "mip0.tif" vs "full.tif"
+PASS
+Computing diff of "mip1.tif" vs "half.tif"
+PASS
+Computing diff of "mip1b.tif" vs "half.tif"
+PASS
+1940 x 1304, 3 channel, float raw
 Comparing "RAW_CANON_EOS_7D.CR2.tif" and "ref/RAW_CANON_EOS_7D.CR2.tif"
 PASS
 Comparing "RAW_NIKON_D3X.NEF.tif" and "ref/RAW_NIKON_D3X.NEF.tif"

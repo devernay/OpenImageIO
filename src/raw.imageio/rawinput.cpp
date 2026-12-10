@@ -65,12 +65,15 @@ public:
     int supports(string_view feature) const override
     {
         return (feature == "exif" || feature == "thumbnail"
+                || feature == "mipmap"
                 /* not yet? || feature == "iptc"*/);
     }
     bool open(const std::string& name, ImageSpec& newspec) override;
     bool open(const std::string& name, ImageSpec& newspec,
               const ImageSpec& config) override;
     bool close() override;
+    int current_miplevel(void) const override { return m_miplevel; }
+    bool seek_subimage(int subimage, int miplevel) override;
     bool read_native_scanline(int subimage, int miplevel, int y, int z,
                               void* data) override;
     bool get_thumbnail(ImageBuf& thumb, int subimage) override;
@@ -91,6 +94,12 @@ private:
     std::string m_filename;
     ImageSpec m_config;  // save config requests
     std::string m_make;
+    // With the "oiio:ReducedResolutions" open hint, the image that LibRaw
+    // processes at half size (as with "raw:half_size") is MIP level 1;
+    // without it, there is one level. Seeking reopens the file at the
+    // other level; its pixels are unpacked and processed when first read.
+    int m_miplevel   = 0;  // Current MIP level
+    int m_nmiplevels = 1;  // Number of MIP levels (2 or 1)
 
     bool do_unpack();
     bool do_process();
@@ -416,6 +425,17 @@ RawInput::open(const std::string& name, ImageSpec& newspec,
 {
     m_filename = name;
     m_config   = config;
+    m_miplevel = 0;
+    // Read the half-size image that LibRaw processes as MIP level 1.
+    // With "raw:half_size", the image is already processed at half size:
+    // there is no other level, and none without demosaicing either.
+    m_nmiplevels = config.get_int_attribute("oiio:ReducedResolutions", 0)
+                           && !config.get_int_attribute("raw:half_size", 0)
+                           && !Strutil::iequals(config.get_string_attribute(
+                                                    "raw:Demosaic"),
+                                                "none")
+                       ? 2
+                       : 1;
 
     bool force_load = config.get_int_attribute("raw:ForceLoad");
 
@@ -430,6 +450,28 @@ RawInput::open(const std::string& name, ImageSpec& newspec,
         return false;
     }
     newspec = m_spec;
+    return true;
+}
+
+
+
+bool
+RawInput::seek_subimage(int subimage, int miplevel)
+{
+    if (subimage != 0 || miplevel < 0 || miplevel >= m_nmiplevels)
+        return false;
+    if (miplevel == m_miplevel)
+        return true;
+    // dcraw_process() works in place, on the unpacked data: open the file
+    // again, as open() does, to process it at the size of the level.
+    close();
+    m_miplevel      = miplevel;
+    bool force_load = m_config.get_int_attribute("raw:ForceLoad");
+    if (!open_raw(force_load, force_load, m_filename, m_config)) {
+        close();
+        m_miplevel = -1;  // so that the next seek tries again
+        return false;
+    }
     return true;
 }
 
@@ -531,9 +573,10 @@ RawInput::open_raw(bool unpack, bool process, const std::string& name,
     }
     m_processor->adjust_sizes_info_only();
 
-    // Process image at half size if "raw:half_size" is not 0
+    // Process image at half size if "raw:half_size" is not 0, or for MIP
+    // level 1
     m_processor->imgdata.params.half_size
-        = config.get_int_attribute("raw:half_size", 0);
+        = m_miplevel == 1 ? 1 : config.get_int_attribute("raw:half_size", 0);
     int div = m_processor->imgdata.params.half_size == 0 ? 1 : 2;
 
     // Set file information
@@ -1241,6 +1284,13 @@ RawInput::open_raw(bool unpack, bool process, const std::string& name,
     get_shootinginfo();
     get_colorinfo();
     get_makernotes();
+
+    // "oiio:miplevels" and "oiio:ReducedResolutions" are only in the spec
+    // of MIP level 0
+    if (m_nmiplevels > 1 && m_miplevel == 0) {
+        m_spec.attribute("oiio:miplevels", m_nmiplevels);
+        m_spec.attribute("oiio:ReducedResolutions", 1);
+    }
 
     return true;
 }
