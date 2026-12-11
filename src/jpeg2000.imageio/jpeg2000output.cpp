@@ -37,6 +37,26 @@ OIIO_PRAGMA_WARNING_POP
 OIIO_PLUGIN_NAMESPACE_BEGIN
 
 
+#ifdef USE_OPENJPH
+// An ojph::j2c_outfile that counts the bytes OpenJPH writes. A write error
+// such as a full disk is not always reported to OpenJPH: glibc's fwrite()
+// can report a failed write as complete, and OpenJPH ignores the result of
+// fclose(). Comparing the count with the size of the file catches it.
+class jph_outfile final : public ojph::j2c_outfile {
+public:
+    size_t write(const void* ptr, size_t size) override
+    {
+        m_requested += size;
+        return ojph::j2c_outfile::write(ptr, size);
+    }
+    uint64_t requested() const { return m_requested; }
+
+private:
+    uint64_t m_requested = 0;
+};
+#endif
+
+
 class Jpeg2000Output final : public ImageOutput {
 public:
     Jpeg2000Output() { init(); }
@@ -71,7 +91,7 @@ private:
 
 #ifdef USE_OPENJPH
     // opj_cparameters_t m_compression_parameters;
-    std::unique_ptr<ojph::j2c_outfile> m_jph_image;
+    std::unique_ptr<jph_outfile> m_jph_image;
     std::unique_ptr<ojph::codestream> m_jph_stream;
     int output_depth;
 #endif
@@ -157,6 +177,7 @@ private:
 
 #ifdef USE_OPENJPH
     void create_jph_image();
+    bool finish_jph_image();
     template<typename T>
     void write_jph_scanline(int y, int /*z*/, const void* data);
 #endif
@@ -329,7 +350,7 @@ Jpeg2000Output::write_scanline(int y, int z, TypeDesc format, const void* data,
             copy_scanline<uint16_t>(y, z, data);
 
     if (y == m_spec.height - 1)
-        save_image();
+        return save_image();
 
     return true;
 }
@@ -370,12 +391,8 @@ Jpeg2000Output::close()
     }
 
 #ifdef USE_OPENJPH
-    if (m_jph_image) {
-        m_jph_stream->flush();
-        m_jph_stream->close();
-        destroy_stream();
-        return true;
-    }
+    if (m_jph_image)
+        return finish_jph_image() && ok;
 #endif
 
     if (m_image) {
@@ -401,23 +418,24 @@ bool
 Jpeg2000Output::save_image()
 {
 #ifdef USE_OPENJPH
-    if (m_jph_stream) {
-        m_jph_stream->flush();
-        m_jph_stream->close();
-        destroy_stream();
-        return true;
-    }
+    if (m_jph_stream)
+        return finish_jph_image();
 #endif
 
     m_codec = create_compressor();
-    if (!m_codec)
+    if (!m_codec) {
+        errorfmt("Cannot create a JPEG 2000 encoder for \"{}\"", m_filename);
         return false;
+    }
 
     opj_set_error_handler(m_codec, openjpeg_error_callback, this);
     opj_set_warning_handler(m_codec, openjpeg_dummy_callback, NULL);
     opj_set_info_handler(m_codec, openjpeg_dummy_callback, NULL);
 
-    opj_setup_encoder(m_codec, &m_compression_parameters, m_image);
+    if (!opj_setup_encoder(m_codec, &m_compression_parameters, m_image)) {
+        errorfmt("Failed write jpeg2000::save_image");
+        return false;
+    }
 
 #if OIIO_OPJ_VERSION >= 20400
     // Set up multithread in OpenJPEG library -- added in OpenJPEG 2.2,
@@ -623,6 +641,16 @@ Jpeg2000Output::setup_compression_params()
     m_compression_parameters.tcp_numlayers++;
     m_compression_parameters.cp_disto_alloc = 1;
 
+    // OpenJPEG needs each tile-component to be at least 2^(numresolution-1)
+    // samples wide and high, and otherwise fails in opj_end_compress(). The
+    // codestream is not tiled, so use fewer resolutions for small images.
+    const int64_t min_size = std::min(m_spec.width, m_spec.height);
+    int numresolution      = 1;
+    while (numresolution < m_compression_parameters.numresolution
+           && (int64_t(1) << numresolution) <= min_size)
+        ++numresolution;
+    m_compression_parameters.numresolution = numresolution;
+
     const ParamValue* is_cinema2k = m_spec.find_attribute("jpeg2000:Cinema2K",
                                                           TypeDesc::UINT);
     if (is_cinema2k)
@@ -826,9 +854,37 @@ Jpeg2000Output::create_jph_image()
 
     cod.set_num_decomposition(m_spec.get_int_attribute("jph:num_decomps", 5));
     m_jph_stream->set_planar(false);
-    m_jph_image = std::make_unique<ojph::j2c_outfile>();
+    m_jph_image = std::make_unique<jph_outfile>();
     m_jph_image->open(m_filename.c_str());
     m_jph_stream->write_headers(m_jph_image.get());  //, "test comment", 1);
+}
+
+
+
+// Write the HTJ2K codestream and close the file. OpenJPH reports a write
+// error (a full disk, for instance) by throwing, and flushing the codestream
+// again after a failed flush crashes, so release it without flushing either
+// way: close() then has nothing left to flush.
+bool
+Jpeg2000Output::finish_jph_image()
+{
+    bool ok = true;
+    try {
+        m_jph_stream->flush();
+        m_jph_stream->close();
+        uint64_t size = Filesystem::file_size(m_filename);
+        if (Filesystem::is_regular(m_filename)
+            && size != m_jph_image->requested()) {
+            errorfmt("Failed to write \"{}\": {} of {} bytes written",
+                     m_filename, size, m_jph_image->requested());
+            ok = false;
+        }
+    } catch (const std::exception& e) {
+        errorfmt("Failed to write \"{}\": {}", m_filename, e.what());
+        ok = false;
+    }
+    destroy_stream();
+    return ok;
 }
 
 

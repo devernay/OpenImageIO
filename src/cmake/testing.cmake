@@ -462,6 +462,11 @@ macro (oiio_add_all_tests)
     oiio_add_tests (htj2k
                     FOUNDVAR openjph_FOUND
                     IMAGEDIR oiio-images URL "Recent checkout of OpenImageIO-images")
+    if (NOT WIN32)
+        # Fills the disk with RLIMIT_FSIZE, which Windows does not have.
+        oiio_add_tests (htj2k-diskfull
+                        FOUNDVAR openjph_FOUND)
+    endif ()
     oiio_add_tests (jpeg2000-j2kp4files
                     FOUNDVAR OPENJPEG_FOUND
                     IMAGEDIR j2kp4files_v1_5

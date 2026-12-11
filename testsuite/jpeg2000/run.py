@@ -24,6 +24,15 @@ command += diff_command("../common/tahoe-tiny.tif", "tiled.jp2")
 command += oiiotool("src/sycc-1chan.jp2 --printstats")
 command += oiiotool("--info -v src/bomb-tiles.j2c")
 
+# OpenJPEG needs 2^(n-1) pixels for n resolutions: smaller images are written
+# with fewer resolutions, losslessly (they used to be broken 77-byte files
+# while oiiotool reported success).
+for size in [ "1x1", "40x24" ] :
+    command += oiiotool("--pattern checker:width=1:height=1 " + size +
+                        " 3 -d uint8 -o small-" + size + ".tif")
+    command += oiiotool("small-" + size + ".tif -o small-" + size + ".j2k")
+    command += diff_command("small-" + size + ".tif", "small-" + size + ".j2k")
+
 # Try to parse library_list to find the OpenJPEG version. If found, return it as
 # a single number, e.g. 2.5.3 -> 20503. Return -1 if not found.
 def get_openjp_ver():
